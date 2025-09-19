@@ -1,0 +1,73 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: saturnnet_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - saturnnet_network
+    env_file:
+      - .env
+
+  backend:
+    build: ./backend
+    container_name: saturnnet_backend
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=production
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    depends_on:
+      - postgres
+    networks:
+      - saturnnet_network
+    env_file:
+      - .env
+    command: sh -c "npx prisma migrate deploy && npx prisma generate && npm start"
+
+  frontend:
+    build: ./frontend
+    container_name: saturnnet_frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    networks:
+      - saturnnet_network
+    env_file:
+      - .env
+
+  nginx:
+    image: nginx:alpine
+    container_name: saturnnet_nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf
+      - ./nginx/ssl:/etc/nginx/ssl
+      - ./frontend/dist:/usr/share/nginx/html
+    depends_on:
+      - backend
+      - frontend
+    networks:
+      - saturnnet_network
+
+volumes:
+  postgres_data:
+
+networks:
+  saturnnet_network:
+    driver: bridge
